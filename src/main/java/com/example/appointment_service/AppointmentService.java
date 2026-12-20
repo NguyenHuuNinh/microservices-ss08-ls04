@@ -3,6 +3,7 @@ package com.example.appointmentservice.service; // sửa theo package thực t�
 import com.example.appointmentservice.dto.ApiResponseError;
 import com.example.appointmentservice.dto.AppointmentRequest;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -17,9 +18,28 @@ public class AppointmentService {
         this.restTemplate = restTemplate;
     }
 
+    @Retry(name = "patientRetry", fallbackMethod = "patientFallback")
+    public Object getPatientInfo(Long patientId) {
+        System.out.println(">>> [" + LocalDateTime.now() + "] Đang gọi Patient-Service cho patientId = " + patientId);
+        // Gọi sang patient-service (port 8081)
+        String patientUrl = "http://localhost:8081/api/patients/" + patientId;
+        return restTemplate.getForObject(patientUrl, String.class);
+    }
+
+    // Hàm fallback chạy khi đã thử lại đủ 3 lần mà vẫn lỗi
+    public ApiResponseError patientFallback(Long patientId, Exception e) {
+        System.out.println(">>> Đã thử lại đủ 3 lần nhưng vẫn thất bại! Chuyển sang Fallback.");
+        return new ApiResponseError(
+                "Không thể kết nối tới Patient-Service sau 3 lần thử. Vui lòng thử lại sau!",
+                503,
+                "Patient Service Unavailable",
+                LocalDateTime.now()
+        );
+    }
+
+    // Giữ nguyên hàm addAppointment & getDoctorFallback của bài trước
     @CircuitBreaker(name = "doctorServiceCB", fallbackMethod = "getDoctorFallback")
     public Object addAppointment(AppointmentRequest request) {
-        // Gọi sang doctor-service (port 8082)
         String doctorUrl = "http://localhost:8082/api/doctors/" + request.getDoctorId();
         String doctorInfo = restTemplate.getForObject(doctorUrl, String.class);
         return "Đặt lịch thành công cho bệnh nhân " + request.getPatientName()
@@ -27,7 +47,6 @@ public class AppointmentService {
                 + " | Lý do: " + request.getReason();
     }
 
-    // Lưu ý quan trọng: Kiểu trả về và tham số (trước Exception e) phải KHỚP với hàm addAppointment
     public ApiResponseError getDoctorFallback(AppointmentRequest request, Exception e) {
         return new ApiResponseError(
                 "Hiện tại không thể kiểm tra thông tin bác sĩ, vui lòng thử lại sau vài giây",

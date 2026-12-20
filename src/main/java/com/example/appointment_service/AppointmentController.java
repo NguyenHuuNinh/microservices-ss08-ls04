@@ -5,10 +5,7 @@ import com.example.appointmentservice.dto.AppointmentRequest;
 import com.example.appointmentservice.service.AppointmentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/appointments")
@@ -20,6 +17,17 @@ public class AppointmentController {
         this.appointmentService = appointmentService;
     }
 
+    // Endpoint test Retry khi gọi Patient-Service
+    @GetMapping("/patient/{id}")
+    public ResponseEntity<?> checkPatient(@PathVariable Long id) {
+        Object result = appointmentService.getPatientInfo(id);
+        if (result instanceof ApiResponseError error) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(error);
+        }
+        return ResponseEntity.ok(result);
+    }
+
+    // Endpoint bài trước (giữ nguyên)
     @PostMapping
     public ResponseEntity<?> addAppointment(@RequestBody AppointmentRequest request) {
         Object result = appointmentService.addAppointment(request);
